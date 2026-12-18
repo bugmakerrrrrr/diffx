@@ -286,6 +286,21 @@ body {
     border: none;
 }
 
+.comment-nav span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 62px;
+    justify-content: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.comment-nav .btn {
+    padding: 4px 8px;
+}
+
 .btn-active,
 .btn.btn-active:hover {
     background: var(--primary);
@@ -508,9 +523,14 @@ body {
     margin: 8px 16px;
     background: var(--bg);
     border: 1px solid var(--border);
-    scroll-margin-top: 56px;
+    scroll-margin-top: 88px;
     border-radius: 6px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.comment-bubble[aria-current="true"] {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 .comment-bubble-header {
@@ -520,9 +540,17 @@ body {
     margin-bottom: 6px;
 }
 
-.comment-bubble-avatar {
-    flex-shrink: 0;
-    color: var(--text-secondary);
+.comment-author {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.comment-ai {
+    color: var(--primary);
 }
 
 .comment-bubble-time {
@@ -617,9 +645,20 @@ body {
     margin-bottom: 4px;
 }
 
-.comment-reply-avatar {
-    flex-shrink: 0;
-    color: var(--accent, #6f42c1);
+.comment-reply-button {
+    gap: 5px;
+    margin-top: 10px;
+}
+
+.comment-bubble .comment-form {
+    padding: 0;
+    margin: 10px 0 0;
+    border: 0;
+}
+
+.comment-form-error {
+    color: var(--danger);
+    font-size: 12px;
 }
 
 .comment-reply-body {
@@ -911,7 +950,8 @@ body {
 
 /* Comment tracker */
 .ct {
-    flex: 0 1 auto;
+    flex: none;
+    max-height: 40%;
     overflow-y: auto;
     min-height: 0;
     margin-top: auto;
@@ -989,6 +1029,11 @@ body {
 
 .ct-item-link:hover {
     background: var(--border);
+}
+
+.ct-item-link[aria-current="true"] {
+    box-shadow: inset 3px 0 var(--primary);
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
 }
 
 .ct-item-resolved {

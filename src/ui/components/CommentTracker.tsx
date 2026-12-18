@@ -9,14 +9,20 @@ import { timeAgo, truncate, fileName } from '../utils'
 
 interface CommentTrackerProps {
   comments: ReviewComment[]
+  current: string
+  onSelect: (comment: ReviewComment) => void
 }
 
 type CommentStatus = 'open' | 'replied' | 'resolved'
 
 function getCommentStatus(comment: ReviewComment): CommentStatus {
   if (comment.status === 'resolved') return 'resolved'
-  if (comment.replies?.length > 0) return 'replied'
-  return 'open'
+  const last = comment.replies.at(-1)
+  return last && last.author !== 'user' ? 'replied' : 'open'
+}
+
+function lastActivity(comment: ReviewComment) {
+  return comment.replies.at(-1)?.createdAt ?? comment.createdAt
 }
 
 function StatusBadge({ status }: { status: CommentStatus }) {
@@ -42,10 +48,10 @@ function StatusBadge({ status }: { status: CommentStatus }) {
   }
 }
 
-export function CommentTracker({ comments }: CommentTrackerProps) {
+export function CommentTracker({ comments, current, onSelect }: CommentTrackerProps) {
   if (comments.length === 0) return null
 
-  const sorted = [...comments].sort((a, b) => b.createdAt - a.createdAt)
+  const sorted = [...comments].sort((a, b) => lastActivity(b) - lastActivity(a))
 
   const openCount = sorted.filter((c) => getCommentStatus(c) === 'open').length
   const repliedCount = sorted.filter((c) => getCommentStatus(c) === 'replied').length
@@ -65,20 +71,30 @@ export function CommentTracker({ comments }: CommentTrackerProps) {
       <ul className="ct-list">
         {sorted.map((comment) => {
           const status = getCommentStatus(comment)
+          const question = comment.replies.findLast((r) => r.author === 'user') ?? comment
           return (
             <li
               key={comment.id}
               className={`ct-item ${status === 'resolved' ? 'ct-item-resolved' : ''}`}
             >
-              <a href={`#comment-${comment.id}`} className="ct-item-link">
+              <a
+                href={`#comment-${comment.id}`}
+                className="ct-item-link"
+                aria-current={comment.id === current}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                  e.preventDefault()
+                  onSelect(comment)
+                }}
+              >
                 <div className="ct-item-header">
                   <StatusBadge status={status} />
                   <span className="ct-item-file" title={comment.filePath}>
                     {fileName(comment.filePath)}:{comment.lineNumber}
                   </span>
-                  <span className="ct-item-time">{timeAgo(comment.createdAt)}</span>
+                  <span className="ct-item-time">{timeAgo(lastActivity(comment))}</span>
                 </div>
-                <div className="ct-item-body">{truncate(comment.body, 80)}</div>
+                <div className="ct-item-body">{truncate(question.body, 80)}</div>
               </a>
             </li>
           )

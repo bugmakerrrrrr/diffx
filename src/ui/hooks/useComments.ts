@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { DiffLineAnnotation } from '@pierre/diffs'
 import type { ReviewComment } from '../../types'
 
@@ -10,11 +10,37 @@ async function fetchComments(): Promise<ReviewComment[]> {
   return res.json()
 }
 
+function replaceComment(client: QueryClient, updated: ReviewComment) {
+  client.setQueryData<ReviewComment[]>(COMMENTS_KEY, (prev = []) =>
+    prev.map((c) => (c.id === updated.id ? updated : c)),
+  )
+}
+
+export function useReply(commentId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: string) => {
+      const res = await fetch(`/api/comments/${commentId}/replies`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ author: 'user', body }),
+      })
+      if (!res.ok) throw new Error('Failed to send reply')
+      return res.json() as Promise<ReviewComment>
+    },
+    onSuccess: (updated) => replaceComment(client, updated),
+  })
+}
+
+function escapeXml(text: string) {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+}
+
 export function useComments() {
   const queryClient = useQueryClient()
   const { data: comments = [] } = useQuery({ queryKey: COMMENTS_KEY, queryFn: fetchComments, refetchInterval: 3000 })
 
-  const addMutation = useMutation({
+  const { mutate: add } = useMutation({
     mutationFn: async (params: { filePath: string; side: 'deletions' | 'additions'; lineNumber: number; lineContent: string; body: string }) => {
       const res = await fetch('/api/comments', {
         method: 'POST',
@@ -28,7 +54,7 @@ export function useComments() {
     },
   })
 
-  const removeMutation = useMutation({
+  const { mutate: remove } = useMutation({
     mutationFn: async (id: string) => {
       await fetch(`/api/comments/${id}`, { method: 'DELETE' })
       return id
@@ -47,25 +73,14 @@ export function useComments() {
       })
       return res.json() as Promise<ReviewComment>
     },
-    onSuccess: (updated) => {
-      queryClient.setQueryData<ReviewComment[]>(COMMENTS_KEY, (prev = []) =>
-        prev.map((c) => (c.id === updated.id ? updated : c)),
-      )
-    },
+    onSuccess: (updated) => replaceComment(queryClient, updated),
   })
 
   const addComment = useCallback(
     (filePath: string, side: 'deletions' | 'additions', lineNumber: number, lineContent: string, body: string) => {
-      addMutation.mutate({ filePath, side, lineNumber, lineContent, body })
+      add({ filePath, side, lineNumber, lineContent, body })
     },
-    [addMutation],
-  )
-
-  const removeComment = useCallback(
-    (id: string) => {
-      removeMutation.mutate(id)
-    },
-    [removeMutation],
+    [add],
   )
 
   const editComment = useCallback(
@@ -94,12 +109,15 @@ export function useComments() {
 
     const lines: string[] = ['<code-review-comments>']
     for (const [filePath, fileComments] of grouped) {
-      lines.push(`<file path="${filePath}">`)
+      lines.push(`<file path="${escapeXml(filePath)}">`)
       for (const comment of fileComments) {
         lines.push(`<comment line="${comment.lineNumber}">`)
         const prefix = comment.side === 'additions' ? '+' : '-'
-        lines.push(`<code>${prefix} ${comment.lineContent}</code>`)
-        lines.push(comment.body)
+        lines.push(`<code>${prefix} ${escapeXml(comment.lineContent)}</code>`)
+        lines.push(escapeXml(comment.body))
+        for (const reply of comment.replies) {
+          lines.push(`<reply author="${reply.author ?? 'ai'}">${escapeXml(reply.body)}</reply>`)
+        }
         lines.push('</comment>')
       }
       lines.push('</file>')
@@ -130,7 +148,7 @@ export function useComments() {
   return {
     comments,
     addComment,
-    removeComment,
+    removeComment: remove,
     editComment,
     resolveComment,
     getAnnotationsForFile,

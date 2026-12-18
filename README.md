@@ -1,24 +1,26 @@
 # diffx
 
-A local code review tool designed for the coding agent workflow. Review AI-generated changes in a GitHub PR-like web UI, leave inline comments, then hand them back to your coding agent to fix.
+This fork of [wong2/diffx](https://github.com/wong2/diffx) supports multi-round code reviews with AI agents.
+
+- **Threaded discussions** — Reply inline with **You** and **AI** labels and copy the full conversation.
+- **Comment navigation** — Use the toolbar arrows to jump between threads in code order. Refresh to return to the selected comment.
+- **Saved reviews** — Use `--comments-file ~/review.json` to resume a discussion after restarting Diffx.
 
 ![screenshot](https://raw.githubusercontent.com/wong2/diffx/main/screenshot.png)
 
 ## Install
 
 ```bash
-npm install -g diffx-cli
+git clone https://github.com/bugmakerrrrrr/diffx.git
+cd diffx
+pnpm install --frozen-lockfile
+pnpm build
+npm install -g .
 ```
 
 ## Usage
 
-Run in any git repository:
-
-```bash
-diffx
-```
-
-This starts a local server and opens your browser with a diff review UI.
+Run `diffx` in any Git repository to open the review in your browser.
 
 ### Options
 
@@ -26,8 +28,9 @@ This starts a local server and opens your browser with a diff review UI.
 diffx [options] [-- <git-diff-args>]
 
 Options:
-  -p, --port <port>   Server port (default: 3433)
-  --no-open           Don't auto-open browser
+  -p, --port <port>       Server port (defaults to an available port)
+  --no-open               Don't auto-open browser
+  --comments-file <path>  Load and save comments as JSON (in memory by default)
 
 Examples:
   diffx                          # Review working tree changes
@@ -43,7 +46,7 @@ Examples:
 - **Syntax highlighting** — Powered by Shiki with GitHub themes
 - **File tree** — Hierarchical file browser with search filter and file change-type icons
 - **Inline comments** — Click the `+` button on any line to add a review comment
-- **Comment replies** — AI agents can reply to comments via API, displayed with bot avatar in the UI
+- **Comment replies** — Click **Reply** to follow up. Press Ctrl/⌘ + Enter to send or Esc to cancel.
 - **Comment status tracker** — Sidebar widget showing open, replied, and resolved comment counts with click-to-navigate links
 - **Copy comments** — One-click copy all comments as structured XML for AI coding agents
 - **Image preview** — Side-by-side comparison for added, modified, and deleted images
@@ -63,6 +66,8 @@ When you click "Copy comments", the output is structured XML optimized for AI ag
 <comment line="42">
 <code>+ const parsedToken = tokenize(input)</code>
 Rename `x` to `parsedToken` for clarity.
+<reply author="ai">Should the helper use the same name?</reply>
+<reply author="user">Yes, please update both.</reply>
 </comment>
 <comment line="15">
 <code>- if (input != null) {</code>
@@ -79,7 +84,7 @@ Each comment includes the commented code line with a `+`/`-` prefix indicating w
 Install the diffx skills to use diffx directly from your AI coding agent:
 
 ```bash
-npx skills add wong2/diffx
+npx skills add bugmakerrrrrr/diffx
 ```
 
 The review workflow uses two commands:

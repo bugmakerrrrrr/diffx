@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { GitBranch, Settings } from 'lucide-react'
+import { ChevronDown, ChevronUp, GitBranch, MessageSquare, Settings } from 'lucide-react'
 import type { DiffOptions } from '../hooks/useDiff'
 
 interface ToolbarProps {
@@ -9,6 +9,9 @@ interface ToolbarProps {
   additions: number
   deletions: number
   commentCount: number
+  threadCount: number
+  currentThread: number
+  onStepThread: (direction: number) => void
   diffStyle: 'split' | 'unified'
   diffOptions: DiffOptions
   defaultTabSize: number
@@ -30,6 +33,9 @@ export function Toolbar({
   additions,
   deletions,
   commentCount,
+  threadCount,
+  currentThread,
+  onStepThread,
   diffStyle,
   diffOptions,
   defaultTabSize,
@@ -82,6 +88,20 @@ export function Toolbar({
         </span>
       </div>
       <div className="toolbar-right">
+        {threadCount > 0 && (
+          <nav className="toolbar-toggle comment-nav" aria-label="Comment navigation">
+            <button className="btn btn-sm" title="Previous comment" aria-label="Previous comment" onClick={() => onStepThread(-1)}>
+              <ChevronUp size={16} />
+            </button>
+            <span aria-live="polite">
+              <MessageSquare size={13} />
+              {currentThread < 0 ? threadCount : `${currentThread + 1} / ${threadCount}`}
+            </span>
+            <button className="btn btn-sm" title="Next comment" aria-label="Next comment" onClick={() => onStepThread(1)}>
+              <ChevronDown size={16} />
+            </button>
+          </nav>
+        )}
         <div className="toolbar-toggle">
           <button
             className={`btn btn-sm ${diffStyle === 'split' ? 'btn-active' : ''}`}

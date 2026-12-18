@@ -26,6 +26,7 @@
     "dist"
   ],
   "scripts": {
+    "test": "tsx --test test/*.test.ts",
     "build": "vite build && tsdown",
     "changeset": "changeset",
     "dev:client": "vite",

@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo } from 'react'
 import type { FileDiffMetadata, DiffLineAnnotation, AnnotationSide } from '@pierre/diffs'
 import type { ReviewComment } from '../../types'
 import type { BinaryFileInfo } from '../hooks/useDiff'
@@ -15,6 +15,7 @@ interface DiffViewerProps {
   binaryFiles: Map<string, BinaryFileInfo>
   onViewedChange: (filePath: string, viewed: boolean) => void
   fileAnnotationsMap: Map<string, DiffLineAnnotation<ReviewComment>[]>
+  jump?: { id: string }
   onAddComment: (filePath: string, side: AnnotationSide, lineNumber: number, lineContent: string, body: string) => void
   onDeleteComment: (id: string) => void
 }
@@ -31,26 +32,11 @@ export const DiffViewer = memo(function DiffViewer({
   binaryFiles,
   onViewedChange,
   fileAnnotationsMap,
+  jump,
   onAddComment,
   onDeleteComment,
 }: DiffViewerProps) {
-  const sortedFiles = useMemo(() => {
-    return [...files].sort((a, b) => {
-      const partsA = a.name.split('/')
-      const partsB = b.name.split('/')
-      const len = Math.min(partsA.length, partsB.length)
-      for (let i = 0; i < len; i++) {
-        const aIsDir = i < partsA.length - 1
-        const bIsDir = i < partsB.length - 1
-        if (aIsDir !== bIsDir) return aIsDir ? -1 : 1
-        const cmp = partsA[i].localeCompare(partsB[i])
-        if (cmp !== 0) return cmp
-      }
-      return partsA.length - partsB.length
-    })
-  }, [files])
-
-  if (sortedFiles.length === 0) {
+  if (files.length === 0) {
     return (
       <div className="empty-state">
         <p>No changes found.</p>
@@ -60,7 +46,7 @@ export const DiffViewer = memo(function DiffViewer({
 
   return (
     <div className="diff-viewer">
-      {sortedFiles.map((file, index) => {
+      {files.map((file, index) => {
         const filePath = file.name
         const binaryInfo = binaryFiles.get(filePath)
         if (binaryInfo) {
@@ -74,6 +60,7 @@ export const DiffViewer = memo(function DiffViewer({
             />
           )
         }
+        const annotations = fileAnnotationsMap.get(filePath) ?? emptyAnnotations
         return (
           <FileDiffCard
             // Include isPartial in the key so the card remounts when a file is
@@ -85,7 +72,8 @@ export const DiffViewer = memo(function DiffViewer({
             id={`file-${filePath}`}
             fileDiff={file}
             filePath={filePath}
-            annotations={fileAnnotationsMap.get(filePath) ?? emptyAnnotations}
+            annotations={annotations}
+            jump={jump && annotations.some((a) => a.metadata.id === jump.id) ? jump : undefined}
             diffStyle={diffStyle}
             tabSize={tabSizeMap[filePath] ?? defaultTabSize}
             softWrap={softWrap}

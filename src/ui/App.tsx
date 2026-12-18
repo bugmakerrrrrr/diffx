@@ -14,6 +14,11 @@ import { DiffViewer } from './components/DiffViewer'
 import { FileTree } from './components/FileTree'
 import { CommentTracker } from './components/CommentTracker'
 import { SidebarStorage } from './sidebarStorage'
+import { compareFiles, orderedComments } from './commentNavigation'
+
+function commentAnchor() {
+  return { id: location.hash.match(/^#comment-(.+)$/)?.[1] ?? '' }
+}
 
 function useWindowSize({ factor }: { factor: number }) {
   const compute = () => Math.round(window.innerWidth * factor)
@@ -38,6 +43,12 @@ export function App() {
   const { comments, addComment, removeComment, copyAllComments } =
     useComments()
   const [activeFile, setActiveFile] = useState<string | null>(null)
+  const [jump, setJump] = useState(commentAnchor)
+  useEffect(() => {
+    const onHashChange = () => setJump(commentAnchor())
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
   const [sidebar, setSidebar] = useState(() => SidebarStorage.load())
   const maxSidebarWidth = Math.max(SidebarStorage.minSize, useWindowSize({ factor: 0.5 }))
 
@@ -78,7 +89,7 @@ export function App() {
         }
       }
 
-      return parsedFiles
+      return parsedFiles.sort(compareFiles)
     } catch {
       return []
     }
@@ -91,6 +102,22 @@ export function App() {
   }, [files, fullFiles])
 
   const { viewedFiles, setViewed } = useViewed(files)
+
+  const threads = useMemo(
+    () => orderedComments(files, comments, settings.diffStyle === 'split'),
+    [files, comments, settings.diffStyle],
+  )
+  const current = threads.findIndex((c) => c.id === jump.id)
+  const selectComment = (comment: ReviewComment) => {
+    setActiveFile(comment.filePath)
+    setJump({ id: comment.id })
+    history.replaceState(null, '', `#comment-${comment.id}`)
+  }
+
+  const stepComment = (step: number) => {
+    const from = current < 0 && step < 0 ? 0 : current
+    selectComment(threads[(from + step + threads.length) % threads.length])
+  }
 
   const diffStats = useMemo(() => {
     if (!patch) return { additions: 0, deletions: 0 }
@@ -145,8 +172,12 @@ export function App() {
   }, [])
 
   const handleViewedChange = useCallback((filePath: string, viewed: boolean) => {
+    if (viewed && threads[current]?.filePath === filePath) {
+      history.replaceState(null, '', location.pathname + location.search)
+      setJump({ id: '' })
+    }
     setViewed(filePath, viewed)
-  }, [setViewed])
+  }, [setViewed, threads, current])
 
   const sidebarContent = (
     <div className="sidebar-content">
@@ -160,7 +191,7 @@ export function App() {
         collapsed={sidebar.collapsed}
         onToggleCollapse={handleToggleCollapse}
       />
-      {!sidebar.collapsed && <CommentTracker comments={comments} />}
+      {!sidebar.collapsed && <CommentTracker comments={comments} current={jump.id} onSelect={selectComment} />}
     </div>
   )
 
@@ -189,6 +220,9 @@ export function App() {
         additions={diffStats.additions}
         deletions={diffStats.deletions}
         commentCount={comments.length}
+        threadCount={threads.length}
+        currentThread={current}
+        onStepThread={stepComment}
         diffStyle={settings.diffStyle}
         diffOptions={{ staged: settings.staged, untracked: settings.untracked }}
         defaultTabSize={settings.defaultTabSize}
@@ -236,6 +270,7 @@ export function App() {
               binaryFiles={binaryFileMap}
               onViewedChange={handleViewedChange}
               fileAnnotationsMap={fileAnnotationsMap}
+              jump={current < 0 ? undefined : jump}
               onAddComment={addComment}
               onDeleteComment={removeComment}
             />

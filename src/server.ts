@@ -4,8 +4,7 @@ import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { getGitDiff, getCustomGitDiff, getRepoName, getBranchName, getFileContent, getBlobContent, getWorktreeFileContent, isImageFile, getTabSizeForFiles, getUntrackedFilePaths } from './git.js'
 import { loadSettings, saveSettings } from './settings.js'
-import { InMemoryCommentStore } from './comments.js'
-import type { CommentStore } from './comments.js'
+import { LocalCommentStore, type CommentStore } from './comments.js'
 import { isSafePath } from './path.js'
 
 const MIME_TYPES: Record<string, string> = {
@@ -93,7 +92,7 @@ function diffContainsFileVersion(patch: string, path: string, oldOid: string, ne
 export function createApp(clientDir: string, customDiffArgs?: string[], commentStore?: CommentStore) {
   const app = new Hono()
   const isCustomMode = !!customDiffArgs
-  const store = commentStore ?? new InMemoryCommentStore()
+  const store = commentStore ?? new LocalCommentStore()
   const viewedFiles = new Map<string, string>()
 
   app.get('/api/diff', (c) => {
@@ -223,9 +222,13 @@ export function createApp(clientDir: string, customDiffArgs?: string[], commentS
 
   app.post('/api/comments/:id/replies', async (c) => {
     const commentId = c.req.param('id')
-    const { body } = await c.req.json()
+    const { body, author = 'ai' } = await c.req.json()
+    if (typeof body !== 'string' || !body.trim() || (author !== 'user' && author !== 'ai')) {
+      return c.json({ error: 'Expected a non-empty reply from user or ai' }, 400)
+    }
     const reply = {
       id: crypto.randomUUID(),
+      author,
       body,
       createdAt: Date.now(),
     }
@@ -273,8 +276,9 @@ export function startServer(options: {
   host: string
   clientDir: string
   customDiffArgs?: string[]
+  commentsFile?: string
 }): Promise<{ port: number }> {
-  const app = createApp(options.clientDir, options.customDiffArgs)
+  const app = createApp(options.clientDir, options.customDiffArgs, new LocalCommentStore(options.commentsFile))
 
   return new Promise((resolve) => {
     const server = serve({

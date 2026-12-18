@@ -1,6 +1,6 @@
-import { useState, memo } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, memo } from 'react'
+import { VirtualizedFileDiff, type FileDiffOptions, type DiffLineAnnotation, type FileDiffMetadata, type AnnotationSide } from '@pierre/diffs'
 import { FileDiff } from '@pierre/diffs/react'
-import type { DiffLineAnnotation, FileDiffMetadata, AnnotationSide } from '@pierre/diffs'
 import type { ReviewComment } from '../../types'
 import { CommentForm } from './CommentForm'
 import { CommentBubble } from './CommentBubble'
@@ -10,11 +10,14 @@ interface PendingComment {
   lineNumber: number
 }
 
+type Annotation = ReviewComment | { _pending: true }
+
 interface FileDiffCardProps {
   id?: string
   fileDiff: FileDiffMetadata
   filePath: string
   annotations: DiffLineAnnotation<ReviewComment>[]
+  jump?: { id: string }
   diffStyle: 'split' | 'unified'
   tabSize: number
   softWrap: boolean
@@ -29,6 +32,7 @@ export const FileDiffCard = memo(function FileDiffCard({
   fileDiff,
   filePath,
   annotations,
+  jump,
   diffStyle,
   tabSize,
   softWrap,
@@ -38,6 +42,11 @@ export const FileDiffCard = memo(function FileDiffCard({
   onDeleteComment,
 }: FileDiffCardProps) {
   const [pending, setPending] = useState<PendingComment | null>(null)
+  const collapsed = viewed && !jump
+  const instance = useRef<VirtualizedFileDiff<Annotation> | null>(null)
+  const onPostRender = useCallback<NonNullable<FileDiffOptions<Annotation>['onPostRender']>>((_, diff) => {
+    if (diff instanceof VirtualizedFileDiff) instance.current = diff
+  }, [])
 
   const getLineContent = (side: AnnotationSide, lineNumber: number): string => {
     const lines = side === 'additions' ? fileDiff.additionLines : fileDiff.deletionLines
@@ -60,22 +69,52 @@ export const FileDiffCard = memo(function FileDiffCard({
     return ''
   }
 
-  const allAnnotations: DiffLineAnnotation<ReviewComment | { _pending: true }>[] = [
-    ...annotations,
-    ...(pending
-      ? [
-          {
-            side: pending.side,
-            lineNumber: pending.lineNumber,
-            metadata: { _pending: true as const },
-          },
-        ]
-      : []),
-  ]
+  const allAnnotations: DiffLineAnnotation<Annotation>[] = pending
+    ? [...annotations, { ...pending, metadata: { _pending: true } }]
+    : annotations
+
+  // A comment created in manually expanded context must remain visible after reload.
+  const expandUnchanged = !fileDiff.isPartial && annotations.some(({ side, lineNumber }) =>
+    !fileDiff.hunks.some((h) => side === 'additions'
+      ? lineNumber >= h.additionStart && lineNumber < h.additionStart + h.additionCount
+      : lineNumber >= h.deletionStart && lineNumber < h.deletionStart + h.deletionCount),
+  )
+
+  // The virtualizer renders a placeholder off screen and skips its normal annotation update.
+  useLayoutEffect(() => {
+    if (!collapsed) instance.current?.setLineAnnotations(allAnnotations)
+  }, [allAnnotations, collapsed])
+
+  const target = jump && annotations.find((a) => a.metadata.id === jump.id)
+  useLayoutEffect(() => {
+    if (!jump || !target) return
+    const bubble = document.getElementById(`comment-${jump.id}`)
+    const file = bubble?.closest('.file-diff-card')
+    const scroll = file?.closest('.main-scroll')
+    if (!bubble || !file || !scroll) return
+
+    // On reload the cards can still have zero height. Seek once the virtual
+    // file has a layout, then align the actual bubble when its row mounts.
+    const observer = new ResizeObserver(() => {
+      if (bubble.getClientRects().length) {
+        observer.disconnect()
+        bubble.scrollIntoView({ block: 'start' })
+        return
+      }
+      const row = instance.current?.getLinePosition(target.lineNumber, target.side)
+      const bounds = file.getBoundingClientRect()
+      if (row && row.top < bounds.height) {
+        scroll.scrollBy(0, bounds.top - scroll.getBoundingClientRect().top + row.top - 80)
+      }
+    })
+    observer.observe(file)
+    observer.observe(bubble)
+    return () => observer.disconnect()
+  }, [jump, target?.lineNumber, target?.side, diffStyle])
 
   return (
-    <div className={`file-diff-card ${viewed ? 'file-diff-viewed' : ''}`} id={id}>
-      {viewed ? (
+    <div className={`file-diff-card ${collapsed ? 'file-diff-viewed' : ''}`} id={id}>
+      {collapsed ? (
         <div className="file-diff-viewed-header">
           <span className="file-diff-viewed-name">{filePath}</span>
           <label className="viewed-label viewed-checked" onClick={(e) => e.stopPropagation()}>
@@ -89,10 +128,12 @@ export const FileDiffCard = memo(function FileDiffCard({
         </div>
       ) : (
         <>
-          <FileDiff<ReviewComment | { _pending: true }>
+          <FileDiff<Annotation>
             fileDiff={fileDiff}
             options={{
               diffStyle,
+              onPostRender,
+              expandUnchanged,
               stickyHeader: true,
               expansionLineCount: 20,
               enableGutterUtility: true,
@@ -127,7 +168,9 @@ export const FileDiffCard = memo(function FileDiffCard({
               }
               return (
                 <CommentBubble
-                  comment={annotation.metadata as ReviewComment}
+                  key={annotation.metadata.id}
+                  comment={annotation.metadata}
+                  active={annotation.metadata.id === jump?.id}
                   onDelete={onDeleteComment}
                 />
               )

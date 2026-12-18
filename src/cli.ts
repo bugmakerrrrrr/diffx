@@ -12,6 +12,7 @@ const { values, positionals } = parseArgs({
   options: {
     port: { type: 'string', short: 'p' },
     host: { type: 'string' },
+    'comments-file': { type: 'string' },
     'no-open': { type: 'boolean', default: false },
     help: { type: 'boolean' },
     version: { type: 'boolean', short: 'v' },
@@ -29,6 +30,7 @@ Options:
   --host <host>      Host address to bind to (default: 127.0.0.1). Pass
                      0.0.0.0 to expose the server to the local network.
   --no-open          Don't open the browser automatically
+  --comments-file <path>  Load and save this review's comment threads as JSON
   -v, --version      Show version number
   -h, --help         Show this help message
 
@@ -66,7 +68,13 @@ const resolvedClientDir = existsSync(clientDir)
   ? clientDir
   : resolve(process.cwd(), 'dist/client')
 
-const { port: actualPort } = await startServer({ port, host, clientDir: resolvedClientDir, customDiffArgs })
+const { port: actualPort } = await startServer({
+  port,
+  host,
+  clientDir: resolvedClientDir,
+  customDiffArgs,
+  commentsFile: values['comments-file'],
+})
 
 const localUrl = `http://${host}:${actualPort}`
 

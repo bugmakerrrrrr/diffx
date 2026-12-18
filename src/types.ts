@@ -1,5 +1,6 @@
 export interface CommentReply {
   id: string
+  author?: 'user' | 'ai' // Older records contain only AI replies.
   body: string
   createdAt: number
 }
